@@ -1,0 +1,25 @@
+# Compilare Maven
+target/
+*.class
+*.jar
+*.war
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Sistem
+.DS_Store
+Thumbs.db
+
+# Loguri
+*.log
+
+# Specific proiectului
+reports/
+*.db
+*.sqlite
