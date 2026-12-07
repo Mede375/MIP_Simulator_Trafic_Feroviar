@@ -36,7 +36,7 @@ class TrainRunTest {
     void rejectsRunStopThatDoesNotMatchRouteStop() {
         Train train = TestFixtures.train();
         List<RunStop> stops = new ArrayList<>(TrainRun.scheduled(train, DAY).stops());
-        stops.set(1, RunStop.scheduled(new RouteStop(2, 99, t(8, 30), t(8, 35))));
+        stops.set(1, RunStop.scheduled(new RouteStop(2, "Z", t(8, 30), t(8, 35))));
         assertThrows(IllegalArgumentException.class, () -> new TrainRun(train, DAY, stops));
     }
 
@@ -53,7 +53,7 @@ class TrainRunTest {
     @Test
     void stopAtReturnsBySeq() {
         TrainRun run = TrainRun.scheduled(TestFixtures.train(), DAY);
-        assertEquals(20, run.stopAt(2).stationId());
+        assertEquals("B", run.stopAt(2).stationId());
         assertThrows(IllegalArgumentException.class, () -> run.stopAt(0));
         assertThrows(IllegalArgumentException.class, () -> run.stopAt(4));
     }

@@ -6,11 +6,11 @@ import java.time.LocalDate;
  * O întârziere înregistrată: la oprirea {@code seq} a trenului, în ziua {@code date}.
  * {@code minutes} este întârzierea în minute (strict pozitivă).
  */
-public record DelayEvent(int trainId, LocalDate date, int seq, int stationId,
+public record DelayEvent(String trainId, LocalDate date, int seq, String stationId,
                          int minutes, DelayType type) {
 
     public DelayEvent {
-        if (trainId <= 0) {
+        if (trainId == null || trainId.isBlank()) {
             throw new IllegalArgumentException("Id-ul trenului trebuie să fie pozitiv");
         }
         if (date == null) {
@@ -19,7 +19,7 @@ public record DelayEvent(int trainId, LocalDate date, int seq, int stationId,
         if (seq < 1) {
             throw new IllegalArgumentException("seq trebuie să fie >= 1, primit: " + seq);
         }
-        if (stationId <= 0) {
+        if (stationId == null || stationId.isBlank()) {
             throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv");
         }
         if (minutes <= 0) {

@@ -6,14 +6,14 @@ import java.time.LocalDate;
  * Conflict într-o gară: trenul a dorit să sosească la {@code desiredTime}, dar toate liniile erau
  * ocupate, deci a primit {@code grantedTime}. Diferența este întârzierea suplimentară.
  */
-public record Conflict(int stationId, int trainId, LocalDate date, int seq,
+public record Conflict(String stationId, String trainId, LocalDate date, int seq,
                        DayTime desiredTime, DayTime grantedTime) {
 
     public Conflict {
-        if (stationId <= 0) {
+        if (stationId == null || stationId.isBlank()) {
             throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv");
         }
-        if (trainId <= 0) {
+        if (trainId == null || trainId.isBlank()) {
             throw new IllegalArgumentException("Id-ul trenului trebuie să fie pozitiv");
         }
         if (date == null) {

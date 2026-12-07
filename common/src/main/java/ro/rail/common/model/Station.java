@@ -3,10 +3,10 @@ package ro.rail.common.model;
 /**
  * Gară cu un număr fix de linii. Număr de linii = câte trenuri pot fi simultan în gară.
  */
-public record Station(int id, String name, int lineCount) {
+public record Station(String id, String name, int lineCount) {
 
     public Station {
-        if (id <= 0) {
+        if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv, primit: " + id);
         }
         if (name == null || name.isBlank()) {

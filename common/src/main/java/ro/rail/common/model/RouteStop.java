@@ -6,13 +6,13 @@ package ro.rail.common.model;
  * iar cele intermediare le au pe amândouă. Regula pe poziție este verificată în {@link Train},
  * singurul loc care cunoaște tot traseul.
  */
-public record RouteStop(int seq, int stationId, DayTime arrival, DayTime departure) {
+public record RouteStop(int seq, String stationId, DayTime arrival, DayTime departure) {
 
     public RouteStop {
         if (seq < 1) {
             throw new IllegalArgumentException("seq trebuie să fie >= 1, primit: " + seq);
         }
-        if (stationId <= 0) {
+        if (stationId == null || stationId.isBlank()) {
             throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv, primit: " + stationId);
         }
         if (arrival == null && departure == null) {

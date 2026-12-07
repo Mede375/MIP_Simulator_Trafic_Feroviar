@@ -15,12 +15,12 @@ final class TestFixtures {
     /** Traseu cu 3 opriri: 08:00 → 08:30/08:35 → 09:10. */
     static List<RouteStop> threeStops() {
         return List.of(
-                new RouteStop(1, 10, null, t(8, 0)),
-                new RouteStop(2, 20, t(8, 30), t(8, 35)),
-                new RouteStop(3, 30, t(9, 10), null));
+                new RouteStop(1, "A", null, t(8, 0)),
+                new RouteStop(2, "B", t(8, 30), t(8, 35)),
+                new RouteStop(3, "C", t(9, 10), null));
     }
 
     static Train train() {
-        return new Train(1, "IR 1501", threeStops());
+        return new Train("T1", "IR 1501", threeStops());
     }
 }

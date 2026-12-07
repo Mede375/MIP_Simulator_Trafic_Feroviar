@@ -7,10 +7,10 @@ import java.util.List;
  * seq 1..n fără goluri, prima oprire fără sosire, ultima fără plecare,
  * cele intermediare cu ambele, iar orele nu merg înapoi.
  */
-public record Train(int id, String name, List<RouteStop> stops) {
+public record Train(String id, String name, List<RouteStop> stops) {
 
     public Train {
-        if (id <= 0) {
+        if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Id-ul trenului trebuie să fie pozitiv, primit: " + id);
         }
         if (name == null || name.isBlank()) {
@@ -72,9 +72,9 @@ public record Train(int id, String name, List<RouteStop> stops) {
     }
 
     /** seq-ul opririi în gara dată, sau -1 dacă trenul nu trece prin ea. */
-    public int seqOfStation(int stationId) {
+    public int seqOfStation(String stationId) {
         for (RouteStop s : stops) {
-            if (s.stationId() == stationId) {
+            if (s.stationId().equals(stationId)) {
                 return s.seq();
             }
         }

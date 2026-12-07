@@ -9,16 +9,19 @@ class StationTest {
 
     @Test
     void createsValidStation() {
-        Station s = new Station(1, "  Brașov ", 4);
+        Station s = new Station("BRV", "  Brașov ", 4);
+        assertEquals("BRV", s.id());
         assertEquals("Brașov", s.name());
         assertEquals(4, s.lineCount());
     }
 
     @Test
     void rejectsInvalidValues() {
-        assertThrows(IllegalArgumentException.class, () -> new Station(0, "A", 1));
-        assertThrows(IllegalArgumentException.class, () -> new Station(1, null, 1));
-        assertThrows(IllegalArgumentException.class, () -> new Station(1, "  ", 1));
-        assertThrows(IllegalArgumentException.class, () -> new Station(1, "A", 0));
+        assertThrows(IllegalArgumentException.class, () -> new Station("", "A", 1));
+        assertThrows(IllegalArgumentException.class, () -> new Station(null, "A", 1));
+        assertThrows(IllegalArgumentException.class, () -> new Station("  ", "A", 1));
+        assertThrows(IllegalArgumentException.class, () -> new Station("BRV", null, 1));
+        assertThrows(IllegalArgumentException.class, () -> new Station("BRV", "  ", 1));
+        assertThrows(IllegalArgumentException.class, () -> new Station("BRV", "A", 0));
     }
 }

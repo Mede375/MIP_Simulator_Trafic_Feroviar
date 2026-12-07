@@ -4,7 +4,7 @@ package ro.rail.common.model;
  * Oprirea unui tren într-o anumită zi: orele planificate (din {@link RouteStop}) și cele efective.
  * Corespunde unei {@link RouteStop} prin {@code seq}. Obiectul este imuabil.
  */
-public record RunStop(int seq, int stationId,
+public record RunStop(int seq, String stationId,
                       DayTime plannedArrival, DayTime plannedDeparture,
                       DayTime actualArrival, DayTime actualDeparture) {
 
@@ -12,7 +12,7 @@ public record RunStop(int seq, int stationId,
         if (seq < 1) {
             throw new IllegalArgumentException("seq trebuie să fie >= 1, primit: " + seq);
         }
-        if (stationId <= 0) {
+        if (stationId == null || stationId.isBlank()) {
             throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv");
         }
         if ((plannedArrival == null) != (actualArrival == null)) {
@@ -35,7 +35,7 @@ public record RunStop(int seq, int stationId,
 
     /** Adevărat dacă această oprire corespunde opririi din traseu (același seq și aceeași gară). */
     public boolean matches(RouteStop routeStop) {
-        return seq == routeStop.seq() && stationId == routeStop.stationId();
+        return seq == routeStop.seq() && stationId.equals(routeStop.stationId());
     }
 
     /**
