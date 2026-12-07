@@ -1,7 +1,7 @@
 package ro.rail.common.model;
 
 import java.util.List;
-
+import java.util.Optional;
 /**
  * Tren cu traseul lui planificat. Traseul este validat la construire:
  * seq 1..n fără goluri, prima oprire fără sosire, ultima fără plecare,
@@ -80,4 +80,26 @@ public record Train(String id, String name, List<RouteStop> stops) {
         }
         return -1;
     }
+
+    /** Oprirea pentru gara dată, dacă trenul trece prin ea. */
+    public Optional<RouteStop> stopAtStation(String stationId) {
+        if (stationId == null) {
+            return Optional.empty();
+        }
+        for (RouteStop s : stops) {
+            if (s.stationId().equals(stationId)) {
+                return Optional.of(s);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public boolean isFirstStop(int seq) {
+        return seq == 1;
+    }
+
+    public boolean isLastStop(int seq) {
+        return seq == stops.size();
+    }
+
 }
