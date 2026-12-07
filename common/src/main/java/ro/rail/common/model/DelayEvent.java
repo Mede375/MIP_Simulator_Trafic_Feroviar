@@ -1,0 +1,32 @@
+package ro.rail.common.model;
+
+import java.time.LocalDate;
+
+/**
+ * O întârziere înregistrată: la oprirea {@code seq} a trenului, în ziua {@code date}.
+ * {@code minutes} este întârzierea în minute (strict pozitivă).
+ */
+public record DelayEvent(int trainId, LocalDate date, int seq, int stationId,
+                         int minutes, DelayType type) {
+
+    public DelayEvent {
+        if (trainId <= 0) {
+            throw new IllegalArgumentException("Id-ul trenului trebuie să fie pozitiv");
+        }
+        if (date == null) {
+            throw new IllegalArgumentException("Data nu poate fi null");
+        }
+        if (seq < 1) {
+            throw new IllegalArgumentException("seq trebuie să fie >= 1, primit: " + seq);
+        }
+        if (stationId <= 0) {
+            throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv");
+        }
+        if (minutes <= 0) {
+            throw new IllegalArgumentException("Întârzierea trebuie să fie pozitivă, primit: " + minutes);
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("Tipul întârzierii nu poate fi null");
+        }
+    }
+}
