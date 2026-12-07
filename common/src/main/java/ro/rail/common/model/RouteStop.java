@@ -31,4 +31,12 @@ public record RouteStop(int seq, String stationId, DayTime arrival, DayTime depa
     public boolean hasDeparture() {
         return departure != null;
     }
+
+    /** Durata staționării planificate în minute (0 dacă lipsesc sosirea sau plecarea). */
+    public int plannedDwell() {
+        if (arrival == null || departure == null) {
+            return 0;
+        }
+        return departure.getMinutes() - arrival.getMinutes();
+    }
 }
