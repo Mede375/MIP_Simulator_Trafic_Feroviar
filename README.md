@@ -91,3 +91,14 @@ Backlog-ul este gestionat în Jira (10 epice, 40 de task-uri). Fiecare task are 
 ## Autor
 
 `<Numele dvs.>`
+
+## Circulația zilnică
+
+Orarul unui tren este același în fiecare zi. Pentru fiecare zi există câte o circulație (TrainRun) per tren,
+cu orele efective egale cu cele planificate (întârzieri zero).
+
+- La import (`--init` / `--reset`) se generează circulațiile zilei curente și se salvează
+  `current_service_date` în tabela `app_meta`.
+- Trecerea la ziua următoare generează circulațiile zilei `curentă + 1` doar pentru trenurile care nu au încă
+  una, apoi mută data curentă. Operația e atomică (tranzacție): la eroare data rămâne neschimbată.
+- Circulațiile și întârzierile zilelor trecute se păstrează pentru rapoarte; repetarea operației nu duplică nimic.
