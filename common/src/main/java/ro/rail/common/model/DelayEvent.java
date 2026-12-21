@@ -11,7 +11,7 @@ public record DelayEvent(String trainId, LocalDate date, int seq, String station
 
     public DelayEvent {
         if (trainId == null || trainId.isBlank()) {
-            throw new IllegalArgumentException("Id-ul trenului trebuie să fie pozitiv");
+            throw new IllegalArgumentException("Id-ul trenului nu poate fi gol");
         }
         if (date == null) {
             throw new IllegalArgumentException("Data nu poate fi null");
@@ -20,8 +20,10 @@ public record DelayEvent(String trainId, LocalDate date, int seq, String station
             throw new IllegalArgumentException("seq trebuie să fie >= 1, primit: " + seq);
         }
         if (stationId == null || stationId.isBlank()) {
-            throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv");
+            throw new IllegalArgumentException("Id-ul gării nu poate fi gol");
         }
+        trainId = trainId.trim();
+        stationId = stationId.trim();
         if (minutes <= 0) {
             throw new IllegalArgumentException("Întârzierea trebuie să fie pozitivă, primit: " + minutes);
         }

@@ -13,8 +13,9 @@ public record RouteStop(int seq, String stationId, DayTime arrival, DayTime depa
             throw new IllegalArgumentException("seq trebuie să fie >= 1, primit: " + seq);
         }
         if (stationId == null || stationId.isBlank()) {
-            throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv, primit: " + stationId);
+            throw new IllegalArgumentException("Id-ul gării nu poate fi gol");
         }
+        stationId = stationId.trim();
         if (arrival == null && departure == null) {
             throw new IllegalArgumentException("O oprire trebuie să aibă măcar sosire sau plecare");
         }
