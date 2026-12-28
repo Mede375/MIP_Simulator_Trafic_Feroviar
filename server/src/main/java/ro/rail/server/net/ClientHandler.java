@@ -22,6 +22,7 @@ import ro.rail.common.protocol.Response;
  *   <li>JSON invalid / operație necunoscută: răspuns {@code BAD_REQUEST}, conexiunea rămâne deschisă.</li>
  *   <li>Linie peste limită: răspuns {@code BAD_REQUEST} și conexiunea se închide.</li>
  *   <li>Excepție neprevăzută în procesare: răspuns {@code INTERNAL_ERROR}, conexiunea rămâne deschisă.</li>
+ *   <li>Răspuns mai mare decât limita de mesaj: {@code INTERNAL_ERROR} cu id-ul cererii, conexiunea rămâne deschisă.</li>
  *   <li>Client căzut, închis brusc sau fără activitate (timeout): conexiunea se încheie, fără efect asupra
  *       celorlalți clienți; {@link RequestProcessor#onDisconnect} se apelează exact o dată.</li>
  *   <li>Răspunsul poartă mereu id-ul cererii căreia îi răspunde.</li>
@@ -79,7 +80,21 @@ public final class ClientHandler implements Runnable, Closeable {
             if (request == null) {
                 return; // clientul a închis conexiunea
             }
-            io.send(handle(request));
+            reply(io, handle(request));
+        }
+    }
+
+    /**
+     * Trimite răspunsul. Dacă depășește limita de mesaj, clientul primește {@code INTERNAL_ERROR} cu același id
+     * (nu se trimite nimic parțial), iar conexiunea rămâne deschisă.
+     */
+    private void reply(MessageIO io, Response response) throws IOException {
+        try {
+            io.send(response);
+        } catch (ProtocolException e) {
+            LOG.warning(() -> "Răspuns prea mare pentru " + connection + ": " + e.getMessage());
+            io.send(Response.error(response.id(), ErrorCode.INTERNAL_ERROR,
+                    "Răspunsul depășește limita de " + io.maxLineBytes() + " de octeți"));
         }
     }
 
