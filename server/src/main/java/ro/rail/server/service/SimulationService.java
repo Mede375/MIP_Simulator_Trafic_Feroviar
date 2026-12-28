@@ -3,6 +3,7 @@ package ro.rail.server.service;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -30,13 +31,15 @@ import ro.rail.server.command.CommandException;
  *
  * <p>Ceasul ({@link SimulationClock}) se primește din exterior, deci poate fi înlocuit în teste.
  * Propagarea întârzierilor o face {@link DelayPropagator}; {@link #previewDelay(String, int, int)} arată
- * rezultatul fără să schimbe starea.
+ * rezultatul fără să schimbe starea. Dacă primește un {@link ConflictResolver}, după fiecare întârziere
+ * manuală se rezolvă și conflictele de capacitate din gări, iar efectele lor se scriu în aceeași tranzacție.
  */
 public final class SimulationService {
 
     private final RunStore store;
     private final SimulationClock clock;
     private final DelayPropagator propagator;
+    private final ConflictResolver resolver; // null = fără verificarea conflictelor
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
     private DaySnapshot state; // null până la start(); protejat de lock
 
@@ -45,9 +48,16 @@ public final class SimulationService {
     }
 
     public SimulationService(RunStore store, SimulationClock clock, DelayPropagator propagator) {
+        this(store, clock, propagator, null);
+    }
+
+    /** Cu {@code resolver} nenul, fiecare întârziere manuală este urmată de rezolvarea conflictelor. */
+    public SimulationService(RunStore store, SimulationClock clock, DelayPropagator propagator,
+                             ConflictResolver resolver) {
         this.store = Objects.requireNonNull(store, "store");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.propagator = Objects.requireNonNull(propagator, "propagator");
+        this.resolver = resolver;
     }
 
     /**
@@ -112,6 +122,11 @@ public final class SimulationService {
      * {@code delay_event}) și abia după commit copia înlocuiește starea din memorie. La orice eroare
      * (inclusiv SQL) starea din memorie și baza de date rămân neschimbate.
      *
+     * <p>Dacă serviciul are un {@link ConflictResolver}, după propagare se recalculează toată ziua: trenurile
+     * care găsesc o gară plină (inclusiv alte trenuri decât cel întârziat) primesc întârziere suplimentară, iar
+     * conflictele se scriu în aceeași tranzacție. Dacă o întârziere din conflict ar depăși 23:59, comanda se
+     * respinge cu {@code DayOverflowException}, fără nicio modificare.
+     *
      * <p>Momentul e valid dacă trenul nu a plecat încă din gara respectivă (ora curentă a simulării nu
      * depășește plecarea efectivă; la ultima oprire, sosirea efectivă).
      *
@@ -149,10 +164,30 @@ public final class SimulationService {
             TrainRun updated = propagator.propagate(run, stop.seq(), minutes); // poate arunca DayOverflow
             DelayEvent event = new DelayEvent(
                     run.train().id(), run.date(), stop.seq(), station, minutes, DelayType.MANUAL);
-            store.applyDelay(updated, event, userId); // la eroare SQL nu se schimbă nimic
 
-            state = replaceRun(current, updated);
-            return new DelayOutcome(event, updated);
+            if (resolver == null) {
+                store.applyDelay(updated, event, userId); // la eroare SQL nu se schimbă nimic
+                state = replaceRun(current, updated);
+                return new DelayOutcome(event, updated);
+            }
+
+            // Cu conflicte: se recalculează toată ziua pe o copie de lucru (DayOverflow respinge comanda),
+            // se scrie totul atomic și abia apoi copia înlocuiește starea din memorie.
+            Map<String, Integer> capacities = store.stationCapacities();
+            DaySnapshot candidate = replaceRun(current, updated);
+            ConflictResolver.Resolution resolution = resolver.resolve(candidate.runs(), capacities);
+            List<TrainRun> changed = new ArrayList<>();
+            for (int i = 0; i < resolution.runs().size(); i++) {
+                if (!resolution.runs().get(i).equals(current.runs().get(i))) {
+                    changed.add(resolution.runs().get(i));
+                }
+            }
+            store.applyChange(new DelayChange(event, userId, changed, resolution.conflicts(), capacities));
+
+            DaySnapshot resolved = new DaySnapshot(current.date(), resolution.runs());
+            state = resolved;
+            TrainRun finalRun = resolved.run(run.train().id()).orElseThrow();
+            return new DelayOutcome(event, finalRun, resolution.conflicts());
         } finally {
             lock.writeLock().unlock();
         }

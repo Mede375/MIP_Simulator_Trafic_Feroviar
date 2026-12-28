@@ -1,5 +1,6 @@
 package ro.rail.server.service;
 
+import java.util.Map;
 import ro.rail.common.model.DelayEvent;
 import ro.rail.common.model.TrainRun;
 
@@ -34,5 +35,22 @@ public interface RunStore {
      */
     default void applyDelay(TrainRun updated, DelayEvent event, long userId) {
         throw new UnsupportedOperationException("Această sursă nu poate scrie întârzieri");
+    }
+
+    /** Liniile fiecărei gări (id gară → număr de linii), citite din baza de date. */
+    default Map<String, Integer> stationCapacities() {
+        throw new UnsupportedOperationException("Această sursă nu cunoaște capacitatea gărilor");
+    }
+
+    /**
+     * Scrie, într-o singură tranzacție, o întârziere manuală împreună cu efectele conflictelor: opririle
+     * efective ale tuturor circulațiilor modificate ({@code run_stop}), întârzierea manuală, conflictele
+     * ({@code conflict}) și întârzierile din conflicte ({@code delay_event} de tip CONFLICT, legate de
+     * conflict). La orice eroare nu rămâne nimic scris.
+     *
+     * @throws ro.rail.server.db.DatabaseException la eroare SQL (după rollback)
+     */
+    default void applyChange(DelayChange change) {
+        throw new UnsupportedOperationException("Această sursă nu poate scrie conflicte");
     }
 }

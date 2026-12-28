@@ -1,5 +1,6 @@
 package ro.rail.server.command;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import ro.rail.common.protocol.Operation;
 import ro.rail.server.auth.Session;
@@ -10,7 +11,8 @@ import ro.rail.server.service.SimulationService;
  * Handlerul pentru {@code ADD_DELAY}.
  *
  * <p>Cerere: {@code {"train":"IR1621","station":"BRV","minutes":15}}. Răspuns: orarul recalculat al
- * trenului (vezi {@link RunJson#of}) plus {@code "event"} cu întârzierea înregistrată. Permisiunea
+ * trenului (vezi {@link RunJson#of}), {@code "event"} cu întârzierea înregistrată și {@code "conflicts"}, lista
+ * conflictelor nou apărute (vezi {@link ConflictJson#of}; pot privi și alte trenuri). Permisiunea
  * {@code ENTER_DELAY} o verifică dispecerul înainte de handler; validările de domeniu și tranzacția sunt în
  * {@link SimulationService#addDelay}.
  */
@@ -40,6 +42,9 @@ public final class DelayHandlers {
             event.addProperty("minutes", outcome.event().minutes());
             event.addProperty("type", outcome.event().type().name());
             data.add("event", event);
+            JsonArray conflicts = new JsonArray();
+            outcome.conflicts().forEach(c -> conflicts.add(ConflictJson.of(c)));
+            data.add("conflicts", conflicts);
             return data;
         });
     }

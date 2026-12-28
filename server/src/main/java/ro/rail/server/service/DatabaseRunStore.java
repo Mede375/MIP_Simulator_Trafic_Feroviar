@@ -2,12 +2,21 @@ package ro.rail.server.service;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import ro.rail.common.model.Conflict;
 import ro.rail.common.model.DelayEvent;
+import ro.rail.common.model.DelayType;
+import ro.rail.common.model.Station;
 import ro.rail.common.model.TrainRun;
+import ro.rail.server.dao.ConflictDao;
 import ro.rail.server.dao.DelayEventDao;
+import ro.rail.server.dao.JdbcConflictDao;
 import ro.rail.server.dao.JdbcDelayEventDao;
+import ro.rail.server.dao.JdbcStationDao;
+import ro.rail.server.dao.StationDao;
 import ro.rail.server.dao.TrainRunDao;
 import ro.rail.server.db.Database;
 import ro.rail.server.db.DatabaseException;
@@ -19,6 +28,8 @@ public final class DatabaseRunStore implements RunStore {
     private final DailyRunService dailyRuns;
     private final TrainRunDao runDao;
     private final DelayEventDao delayEventDao;
+    private final ConflictDao conflictDao;
+    private final StationDao stationDao;
 
     public DatabaseRunStore(Database database, DailyRunService dailyRuns, TrainRunDao runDao) {
         this(database, dailyRuns, runDao, new JdbcDelayEventDao(database));
@@ -26,10 +37,17 @@ public final class DatabaseRunStore implements RunStore {
 
     public DatabaseRunStore(Database database, DailyRunService dailyRuns, TrainRunDao runDao,
                             DelayEventDao delayEventDao) {
+        this(database, dailyRuns, runDao, delayEventDao, new JdbcConflictDao(database), new JdbcStationDao(database));
+    }
+
+    public DatabaseRunStore(Database database, DailyRunService dailyRuns, TrainRunDao runDao,
+                            DelayEventDao delayEventDao, ConflictDao conflictDao, StationDao stationDao) {
         this.database = Objects.requireNonNull(database, "database");
         this.dailyRuns = Objects.requireNonNull(dailyRuns, "dailyRuns");
         this.runDao = Objects.requireNonNull(runDao, "runDao");
         this.delayEventDao = Objects.requireNonNull(delayEventDao, "delayEventDao");
+        this.conflictDao = Objects.requireNonNull(conflictDao, "conflictDao");
+        this.stationDao = Objects.requireNonNull(stationDao, "stationDao");
     }
 
     @Override
@@ -62,6 +80,59 @@ public final class DatabaseRunStore implements RunStore {
             delayEventDao.insert(event, runId, userId, null, Instant.now().toString());
             return null;
         });
+    }
+
+    @Override
+    public Map<String, Integer> stationCapacities() {
+        return database.inTransaction(() -> {
+            Map<String, Integer> capacities = new HashMap<>();
+            for (Station station : stationDao.findAll()) {
+                capacities.put(station.id(), station.capacity());
+            }
+            return capacities;
+        });
+    }
+
+    @Override
+    public void applyChange(DelayChange change) {
+        Objects.requireNonNull(change, "change");
+        database.inTransaction(() -> {
+            Map<String, Long> runIds = new HashMap<>();
+            for (TrainRun run : change.changedRuns()) {
+                long runId = runDao.findRunId(run.train().id(), run.date())
+                        .orElseThrow(() -> new DatabaseException("Circulația trenului " + run.train().id()
+                                + " din " + run.date() + " lipsește din baza de date"));
+                if (!runDao.updateStops(runId, run)) {
+                    throw new DatabaseException("Opririle circulației " + runId + " nu au putut fi actualizate");
+                }
+                runIds.put(run.train().id(), runId);
+            }
+
+            String now = Instant.now().toString();
+            DelayEvent manual = change.manualEvent();
+            delayEventDao.insert(manual, runIdOf(runIds, manual.trainId()), change.userId(), null, now);
+
+            for (Conflict conflict : change.conflicts()) {
+                long runId = runIdOf(runIds, conflict.trainId());
+                Integer capacity = change.capacities().get(conflict.stationId());
+                if (capacity == null) {
+                    throw new DatabaseException("Gara " + conflict.stationId() + " nu are capacitate cunoscută");
+                }
+                long conflictId = conflictDao.insert(conflict, runId, capacity, now);
+                DelayEvent fromConflict = new DelayEvent(conflict.trainId(), conflict.date(), conflict.seq(),
+                        conflict.stationId(), conflict.extraDelayMinutes(), DelayType.CONFLICT);
+                delayEventDao.insert(fromConflict, runId, null, conflictId, now);
+            }
+            return null;
+        });
+    }
+
+    private static long runIdOf(Map<String, Long> runIds, String trainId) {
+        Long runId = runIds.get(trainId);
+        if (runId == null) {
+            throw new DatabaseException("Trenul " + trainId + " nu face parte din circulațiile modificate");
+        }
+        return runId;
     }
 
     private DaySnapshot read(LocalDate date) {
