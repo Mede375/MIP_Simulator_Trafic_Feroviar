@@ -12,14 +12,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ro.rail.common.model.DayTime;
 import ro.rail.common.model.RouteStop;
+import ro.rail.common.model.Role;
 import ro.rail.common.model.Station;
 import ro.rail.common.model.Train;
 import ro.rail.common.model.TrainRun;
+import ro.rail.common.model.User;
 import ro.rail.server.command.CommandException;
 import ro.rail.server.dao.JdbcAppMetaDao;
 import ro.rail.server.dao.JdbcStationDao;
 import ro.rail.server.dao.JdbcTrainDao;
 import ro.rail.server.dao.JdbcTrainRunDao;
+import ro.rail.server.dao.JdbcUserDao;
 import ro.rail.server.db.Database;
 import ro.rail.server.db.SchemaInitializer;
 import ro.rail.server.importer.ImportService;
@@ -36,6 +39,7 @@ class NetworkServiceTrainDatabaseTest {
     private JdbcTrainDao trainDao;
     private JdbcTrainRunDao runDao;
     private SimulationService simulation;
+    private long userId;
     private NetworkService network;
 
     private static List<RouteStop> route(String... stations) {
@@ -57,13 +61,14 @@ class NetworkServiceTrainDatabaseTest {
         runDao = new JdbcTrainRunDao(db, trainDao);
         JdbcAppMetaDao metaDao = new JdbcAppMetaDao(db);
         DailyRunService dailyRuns = new DailyRunService(db, trainDao, runDao, metaDao);
-        db.inTransaction(() -> {
+        JdbcUserDao userDao = new JdbcUserDao(db);
+        userId = db.inTransaction(() -> {
             stationDao.insert(new Station("BRV", "Brașov", 4));
             stationDao.insert(new Station("PLO", "Ploiești", 2));
             stationDao.insert(new Station("BUC", "București Nord", 8));
             stationDao.insert(new Station("CLJ", "Cluj-Napoca", 6));
             metaDao.put(ImportService.KEY_CURRENT_SERVICE_DATE, TODAY.toString());
-            return null;
+            return userDao.insert(User.newUser("operator1", "pbkdf2$1$a$b", Role.OPERATOR)).id();
         });
         simulation = new SimulationService(new DatabaseRunStore(db, dailyRuns, runDao),
                 new ManualSimulationClock(DayTime.of(0, 0)));
@@ -99,7 +104,7 @@ class NetworkServiceTrainDatabaseTest {
     @Test
     void changingTheRouteRebuildsTodaysRunAndDropsItsDelays() {
         network.createTrain("IR1621", null, route("BRV", "PLO", "BUC"));
-        simulation.addDelay("IR1621", "BRV", 20, 1L);
+        simulation.addDelay("IR1621", "BRV", 20, userId);
         assertEquals(20, simulation.run("IR1621").orElseThrow().stops().get(2).delayMinutes());
 
         network.updateTrain("IR1621", null, route("BRV", "CLJ"));
@@ -128,7 +133,7 @@ class NetworkServiceTrainDatabaseTest {
     void deletingATrainRemovesItsRunsAndItsDelayHistory() {
         network.createTrain("IR1621", null, route("BRV", "PLO", "BUC"));
         network.createTrain("R2000", null, route("BRV", "CLJ"));
-        simulation.addDelay("IR1621", "PLO", 10, 1L);
+        simulation.addDelay("IR1621", "PLO", 10, userId);
 
         network.deleteTrain("IR1621");
 
