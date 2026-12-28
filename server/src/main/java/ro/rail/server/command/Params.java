@@ -29,4 +29,20 @@ public final class Params {
         }
         return e.getAsString();
     }
+
+    /** @throws CommandException VALIDATION dacă lipsește sau nu este un număr întreg */
+    public static int requireInt(JsonObject params, String name) {
+        JsonElement e = params.get(name);
+        if (e == null || e.isJsonNull()) {
+            throw CommandException.validation("Câmpul \"" + name + "\" este obligatoriu");
+        }
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) {
+            throw CommandException.validation("Câmpul \"" + name + "\" trebuie să fie un număr întreg");
+        }
+        try {
+            return new java.math.BigDecimal(e.getAsString()).intValueExact();
+        } catch (ArithmeticException | NumberFormatException ex) {
+            throw CommandException.validation("Câmpul \"" + name + "\" trebuie să fie un număr întreg");
+        }
+    }
 }

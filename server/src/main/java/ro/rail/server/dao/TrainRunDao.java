@@ -15,6 +15,9 @@ public interface TrainRunDao {
 
     Optional<TrainRun> findByTrainAndDate(String trainId, LocalDate date);
 
+    /** Id-ul circulației trenului în ziua dată (necesar pentru actualizări și pentru jurnalul de întârzieri). */
+    Optional<Long> findRunId(String trainId, LocalDate date);
+
     List<TrainRun> findByDate(LocalDate date);
 
     /**

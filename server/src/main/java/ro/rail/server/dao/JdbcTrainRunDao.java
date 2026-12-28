@@ -100,6 +100,22 @@ public class JdbcTrainRunDao implements TrainRunDao {
     }
 
     @Override
+    public Optional<Long> findRunId(String trainId, LocalDate date) {
+        Objects.requireNonNull(trainId, "trainId");
+        Objects.requireNonNull(date, "date");
+        Connection conn = database.connection();
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_RUN_BY_TRAIN_DATE_SQL)) {
+            ps.setString(1, trainId.trim());
+            ps.setString(2, date.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getLong("id")) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DatabaseException("Eroare la citirea id-ului circulației " + trainId + " din " + date, e);
+        }
+    }
+
+    @Override
     public List<TrainRun> findByDate(LocalDate date) {
         Objects.requireNonNull(date, "date");
         Connection conn = database.connection();

@@ -1,13 +1,18 @@
 package ro.rail.server.service;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
 import ro.rail.common.model.DayTime;
+import ro.rail.common.model.DelayEvent;
+import ro.rail.common.model.DelayType;
+import ro.rail.common.model.RunStop;
 import ro.rail.common.model.TrainRun;
+import ro.rail.server.command.CommandException;
 
 /**
  * Singurul punct prin care se citește și se modifică starea circulației zilei curente.
@@ -17,7 +22,8 @@ import ro.rail.common.model.TrainRun;
  * <ul>
  *   <li>citirile ({@link #snapshot()}, {@link #currentDate()}, {@link #runs()}, {@link #run(String)}) iau
  *       lock-ul de citire și pot rula în paralel;</li>
- *   <li>modificările ({@link #start()}, {@link #advanceDay()}) iau lock-ul de scriere și sunt exclusive.</li>
+ *   <li>modificările ({@link #start()}, {@link #advanceDay()}, {@link #addDelay}) iau lock-ul de scriere și
+ *       sunt exclusive.</li>
  * </ul>
  * Starea din memorie se înlocuiește doar după ce scrierea în baza de date a reușit; la orice eroare
  * rămâne cea veche (și baza de date nu s-a schimbat, fiindcă {@link RunStore} e atomic).
@@ -96,6 +102,68 @@ public final class SimulationService {
                     "Trenul " + trainId + " nu are circulație în ziua curentă"));
             return propagator.propagate(run, seq, minutes);
         });
+    }
+
+    /**
+     * Introduce manual o întârziere și o propagă pe opririle următoare ale trenului.
+     *
+     * <p>Sub lock de scriere: se validează trenul, gara și momentul, se calculează circulația nouă pe o
+     * copie de lucru, se scrie în baza de date (o singură tranzacție: {@code run_stop} și
+     * {@code delay_event}) și abia după commit copia înlocuiește starea din memorie. La orice eroare
+     * (inclusiv SQL) starea din memorie și baza de date rămân neschimbate.
+     *
+     * <p>Momentul e valid dacă trenul nu a plecat încă din gara respectivă (ora curentă a simulării nu
+     * depășește plecarea efectivă; la ultima oprire, sosirea efectivă).
+     *
+     * @param trainId   id-ul trenului
+     * @param stationId gara în care apare întârzierea (trebuie să fie pe traseul trenului)
+     * @param minutes   minute, strict pozitive
+     * @param userId    utilizatorul care o introduce
+     * @throws CommandException {@code NOT_FOUND} (tren fără circulație azi), {@code VALIDATION} (gară care nu
+     *                          e pe traseu, minute nepozitive, tren plecat deja din gară)
+     * @throws ro.rail.common.model.DayOverflowException dacă o oră ar depăși 23:59
+     * @throws ro.rail.server.db.DatabaseException       la eroare SQL
+     */
+    public DelayOutcome addDelay(String trainId, String stationId, int minutes, long userId) {
+        lock.writeLock().lock();
+        try {
+            DaySnapshot current = requireState();
+            TrainRun run = current.run(trainId).orElseThrow(() -> CommandException.notFound(
+                    "Trenul " + trainId + " nu are circulație în ziua curentă"));
+            String station = stationId == null ? "" : stationId.trim();
+            RunStop stop = run.stops().stream()
+                    .filter(s -> s.stationId().equals(station))
+                    .findFirst()
+                    .orElseThrow(() -> CommandException.validation("Gara " + stationId
+                            + " nu face parte din traseul trenului " + run.train().id()));
+            if (minutes <= 0) {
+                throw CommandException.validation("Întârzierea trebuie să fie pozitivă, primit: " + minutes);
+            }
+            DayTime reference = stop.actualDeparture() != null ? stop.actualDeparture() : stop.actualArrival();
+            DayTime now = clock.now();
+            if (now.compareTo(reference) > 0) {
+                throw CommandException.validation("Trenul " + run.train().id() + " a plecat deja din gara "
+                        + station + " la " + reference.format() + " (acum este " + now.format() + ")");
+            }
+
+            TrainRun updated = propagator.propagate(run, stop.seq(), minutes); // poate arunca DayOverflow
+            DelayEvent event = new DelayEvent(
+                    run.train().id(), run.date(), stop.seq(), station, minutes, DelayType.MANUAL);
+            store.applyDelay(updated, event, userId); // la eroare SQL nu se schimbă nimic
+
+            state = replaceRun(current, updated);
+            return new DelayOutcome(event, updated);
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    private static DaySnapshot replaceRun(DaySnapshot snapshot, TrainRun updated) {
+        List<TrainRun> runs = new ArrayList<>(snapshot.runs().size());
+        for (TrainRun r : snapshot.runs()) {
+            runs.add(r.train().id().equals(updated.train().id()) ? updated : r);
+        }
+        return new DaySnapshot(snapshot.date(), runs);
     }
 
     /** Ora curentă a simulării, după ceasul primit la construire. */
