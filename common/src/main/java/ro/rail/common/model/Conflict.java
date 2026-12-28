@@ -11,11 +11,13 @@ public record Conflict(String stationId, String trainId, LocalDate date, int seq
 
     public Conflict {
         if (stationId == null || stationId.isBlank()) {
-            throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv");
+            throw new IllegalArgumentException("Id-ul gării nu poate fi gol");
         }
         if (trainId == null || trainId.isBlank()) {
-            throw new IllegalArgumentException("Id-ul trenului trebuie să fie pozitiv");
+            throw new IllegalArgumentException("Id-ul trenului nu poate fi gol");
         }
+        stationId = stationId.trim();
+        trainId = trainId.trim();
         if (date == null) {
             throw new IllegalArgumentException("Data nu poate fi null");
         }

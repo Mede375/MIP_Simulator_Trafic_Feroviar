@@ -13,8 +13,9 @@ public record RunStop(int seq, String stationId,
             throw new IllegalArgumentException("seq trebuie să fie >= 1, primit: " + seq);
         }
         if (stationId == null || stationId.isBlank()) {
-            throw new IllegalArgumentException("Id-ul gării trebuie să fie pozitiv");
+            throw new IllegalArgumentException("Id-ul gării nu poate fi gol");
         }
+        stationId = stationId.trim();
         if ((plannedArrival == null) != (actualArrival == null)) {
             throw new IllegalArgumentException("Sosirea planificată și cea efectivă trebuie să existe împreună");
         }

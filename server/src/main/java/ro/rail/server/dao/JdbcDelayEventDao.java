@@ -21,18 +21,19 @@ import ro.rail.server.db.DatabaseException;
  */
 public class JdbcDelayEventDao implements DelayEventDao {
 
+    // run_stop nu are coloana station_id: gara se citește din route_stop (același tren și seq).
     private static final String SELECT_BY_ID_SQL =
             "SELECT de.id, tr.train_id, tr.service_date, de.seq, rs.station_id, de.minutes, de.kind "
                     + "FROM delay_event de "
                     + "JOIN train_run tr ON tr.id = de.run_id "
-                    + "LEFT JOIN run_stop rs ON rs.run_id = de.run_id AND rs.seq = de.seq "
+                    + "JOIN route_stop rs ON rs.train_id = tr.train_id AND rs.seq = de.seq "
                     + "WHERE de.id = ?";
 
     private static final String SELECT_BY_RUN_ID_SQL =
             "SELECT de.id, tr.train_id, tr.service_date, de.seq, rs.station_id, de.minutes, de.kind "
                     + "FROM delay_event de "
                     + "JOIN train_run tr ON tr.id = de.run_id "
-                    + "LEFT JOIN run_stop rs ON rs.run_id = de.run_id AND rs.seq = de.seq "
+                    + "JOIN route_stop rs ON rs.train_id = tr.train_id AND rs.seq = de.seq "
                     + "WHERE de.run_id = ? "
                     + "ORDER BY de.id ASC";
 

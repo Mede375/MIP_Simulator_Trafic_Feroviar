@@ -1,0 +1,28 @@
+{
+  "stations": [
+    { "id": "BRV", "name": "Brașov", "platforms": 4 },
+    { "id": "PRE", "name": "Predeal", "platforms": 3 },
+    { "id": "BUC", "name": "București Nord", "platforms": 8 },
+    { "id": "PLO", "name": "Ploiești Sud", "platforms": 5 }
+  ],
+  "trains": [
+    {
+      "id": "IR1621",
+      "name": "Intercity",
+      "stops": [
+        { "station": "BRV", "departure": "08:00" },
+        { "station": "PRE", "arrival": "08:25", "departure": "08:28" },
+        { "station": "PLO", "arrival": "09:40", "departure": "09:43" },
+        { "station": "BUC", "arrival": "10:30" }
+      ]
+    },
+    {
+      "id": "R2002",
+      "stops": [
+        { "station": "BUC", "departure": "09:00" },
+        { "station": "PLO", "arrival": "09:50", "departure": "09:53" },
+        { "station": "BRV", "arrival": "12:10" }
+      ]
+    }
+  ]
+}

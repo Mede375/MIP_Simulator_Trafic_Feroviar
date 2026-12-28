@@ -3,7 +3,7 @@ package ro.rail.common.model;
 import java.util.List;
 import java.util.Optional;
 /**
- * Tren cu traseul lui planificat. Traseul este validat la construire:
+ * Tren cu traseul lui planificat. Numele este opțional (de exemplu categoria trenului). Traseul este validat la construire:
  * seq 1..n fără goluri, prima oprire fără sosire, ultima fără plecare,
  * cele intermediare cu ambele, iar orele nu merg înapoi.
  */
@@ -11,15 +11,16 @@ public record Train(String id, String name, List<RouteStop> stops) {
 
     public Train {
         if (id == null || id.isBlank()) {
-            throw new IllegalArgumentException("Id-ul trenului trebuie să fie pozitiv, primit: " + id);
+            throw new IllegalArgumentException("Id-ul trenului nu poate fi gol");
         }
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Numele trenului nu poate fi gol");
+        if (name != null && name.isBlank()) {
+            throw new IllegalArgumentException("Numele trenului nu poate fi doar spații (poate lipsi)");
         }
         if (stops == null) {
             throw new IllegalArgumentException("Traseul nu poate fi null");
         }
-        name = name.trim();
+        id = id.trim();
+        name = name == null ? null : name.trim();
         stops = List.copyOf(stops);
         validateRoute(stops);
     }

@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import ro.rail.common.model.DayTime;
-import ro.rail.common.model.RouteStop;
 import ro.rail.common.model.RunStop;
 import ro.rail.common.model.Train;
 import ro.rail.common.model.TrainRun;
@@ -33,14 +32,15 @@ public class JdbcTrainRunDao implements TrainRunDao {
     private static final String SELECT_RUNS_BY_DATE_SQL =
             "SELECT id, train_id, service_date FROM train_run WHERE service_date = ? ORDER BY train_id ASC";
 
+    // run_stop nu are coloana station_id: gara și orele planificate vin din route_stop (același seq).
     private static final String SELECT_RUN_STOPS_SQL =
-            "SELECT rs.seq, rs.station_id, r.planned_arrival, r.planned_departure, "
-                    + "rs.actual_arrival, rs.actual_departure "
-                    + "FROM run_stop rs "
-                    + "JOIN train_run tr ON tr.id = rs.run_id "
-                    + "LEFT JOIN route_stop r ON r.train_id = tr.train_id AND r.seq = rs.seq "
-                    + "WHERE rs.run_id = ? "
-                    + "ORDER BY rs.seq ASC";
+            "SELECT s.seq, r.station_id, r.planned_arrival, r.planned_departure, "
+                    + "s.actual_arrival, s.actual_departure "
+                    + "FROM run_stop s "
+                    + "JOIN train_run tr ON tr.id = s.run_id "
+                    + "JOIN route_stop r ON r.train_id = tr.train_id AND r.seq = s.seq "
+                    + "WHERE s.run_id = ? "
+                    + "ORDER BY s.seq ASC";
 
     private static final String INSERT_RUN_SQL =
             "INSERT INTO train_run (train_id, service_date) VALUES (?, ?)";
@@ -167,7 +167,8 @@ public class JdbcTrainRunDao implements TrainRunDao {
                 ps.setInt(5, stop.seq());
                 totalUpdated += ps.executeUpdate();
             }
-            return totalUpdated > 0;
+            // true doar dacă toate opririle circulației au fost găsite și actualizate
+            return totalUpdated == run.stops().size();
         } catch (SQLException e) {
             throw new DatabaseException("Nu s-au putut actualiza opririle pentru circulația " + runId, e);
         }
@@ -199,14 +200,11 @@ public class JdbcTrainRunDao implements TrainRunDao {
                     DayTime actualArr = readDayTime(rs, "actual_arrival");
                     DayTime actualDep = readDayTime(rs, "actual_departure");
 
-                    // Dacă planned_arrival / planned_departure nu sunt în route_stop, le luăm din Train
-                    RouteStop routeStop = train.stopAt(seq);
-                    DayTime effPlannedArr = plannedArr != null ? plannedArr : routeStop.arrival();
-                    DayTime effPlannedDep = plannedDep != null ? plannedDep : routeStop.departure();
-                    DayTime effActualArr = actualArr != null ? actualArr : effPlannedArr;
-                    DayTime effActualDep = actualDep != null ? actualDep : effPlannedDep;
+                    // Dacă orele efective lipsesc, circulația este considerată la timp.
+                    DayTime effActualArr = actualArr != null ? actualArr : plannedArr;
+                    DayTime effActualDep = actualDep != null ? actualDep : plannedDep;
 
-                    stops.add(new RunStop(seq, stationId, effPlannedArr, effPlannedDep, effActualArr, effActualDep));
+                    stops.add(new RunStop(seq, stationId, plannedArr, plannedDep, effActualArr, effActualDep));
                 }
             }
         }
