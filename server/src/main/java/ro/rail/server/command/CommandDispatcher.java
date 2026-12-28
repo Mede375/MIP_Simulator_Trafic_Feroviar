@@ -14,6 +14,8 @@ import ro.rail.common.protocol.Operation;
 import ro.rail.common.protocol.ProtocolException;
 import ro.rail.common.protocol.Request;
 import ro.rail.common.protocol.Response;
+import ro.rail.server.auth.AuthorizationService;
+import ro.rail.server.auth.Session;
 import ro.rail.server.db.DatabaseException;
 import ro.rail.server.net.ClientConnection;
 import ro.rail.server.net.RequestProcessor;
@@ -24,6 +26,9 @@ import ro.rail.server.net.RequestProcessor;
  * <ol>
  *   <li>Orice operație în afară de {@code LOGIN} cere un token valid; altfel răspunsul este {@code AUTH_REQUIRED}
  *       și handlerul nu se execută.</li>
+ *   <li>Dacă dispatcherul are un {@link AuthorizationService}, verifică și permisiunea cerută de operație
+ *       ({@code FORBIDDEN} dacă rolul nu o are) și pune sesiunea pe conexiune, ca handlerul s-o citească
+ *       cu {@link #sessionOf(ClientConnection)}.</li>
  *   <li>Operația fără handler înregistrat primește {@code INTERNAL_ERROR} (verifică la pornire cu
  *       {@link #unregisteredOperations()}).</li>
  *   <li>Excepțiile handlerului devin coduri de eroare: {@link CommandException} → codul ei,
@@ -39,13 +44,33 @@ public final class CommandDispatcher implements RequestProcessor {
     /** Atributul conexiunii în care LOGIN pune tokenul sesiunii (ca să fie invalidat la deconectare). */
     public static final String TOKEN_ATTRIBUTE = "token";
 
+    /** Atributul conexiunii în care dispatcherul pune sesiunea cererii în curs (doar cu verificarea permisiunilor). */
+    public static final String SESSION_ATTRIBUTE = "session";
+
     private static final Logger LOG = Logger.getLogger(CommandDispatcher.class.getName());
 
     private final SessionValidator sessions;
+    private final AuthorizationService authorization;
     private final Map<Operation, CommandHandler> handlers = new ConcurrentHashMap<>();
 
+    /**
+     * Doar autentificare (token valid), fără verificarea permisiunilor. Pentru teste; serverul real
+     * folosește {@link #CommandDispatcher(SessionValidator, AuthorizationService)}.
+     */
     public CommandDispatcher(SessionValidator sessions) {
+        this(sessions, null);
+    }
+
+    /** Autentificare și permisiuni: sesiunea se caută cu {@link SessionValidator#find}, iar lipsa ei înseamnă AUTH_REQUIRED. */
+    public CommandDispatcher(SessionValidator sessions, AuthorizationService authorization) {
         this.sessions = Objects.requireNonNull(sessions, "sessions");
+        this.authorization = authorization;
+    }
+
+    /** Sesiunea cererii în curs de procesare, sau {@code null} (la LOGIN sau fără verificarea permisiunilor). */
+    public static Session sessionOf(ClientConnection connection) {
+        Object session = connection.attribute(SESSION_ATTRIBUTE);
+        return session instanceof Session s ? s : null;
     }
 
     /** @throws IllegalStateException dacă operația are deja un handler */
@@ -78,24 +103,45 @@ public final class CommandDispatcher implements RequestProcessor {
         long id = request.id();
         Operation op = request.op();
 
-        if (op != Operation.LOGIN && !hasValidSession(request.token())) {
-            return Response.error(id, ErrorCode.AUTH_REQUIRED, "Autentificați-vă mai întâi");
+        Session session = null;
+        if (op != Operation.LOGIN) {
+            String token = request.token();
+            if (token == null || token.isBlank()) {
+                return authRequired(id);
+            }
+            if (authorization != null) {
+                session = sessions.find(token).orElse(null);
+                if (session == null) {
+                    return authRequired(id);
+                }
+                try {
+                    authorization.authorize(session, op);
+                } catch (CommandException e) {
+                    return Response.error(id, e.code(), e.getMessage());
+                }
+            } else if (!sessions.isValid(token)) {
+                return authRequired(id);
+            }
         }
         CommandHandler handler = handlers.get(op);
         if (handler == null) {
             LOG.warning(() -> "Operație fără handler: " + op);
             return Response.error(id, ErrorCode.INTERNAL_ERROR, "Operația " + op + " nu este disponibilă");
         }
+        connection.setAttribute(SESSION_ATTRIBUTE, session);
         try {
             JsonObject data = handler.handle(request, connection);
             return Response.ok(id, data);
         } catch (Exception e) {
             return toError(id, op, e);
+        } finally {
+            connection.setAttribute(SESSION_ATTRIBUTE, null);
         }
     }
 
     @Override
     public void onDisconnect(ClientConnection connection) {
+        connection.setAttribute(SESSION_ATTRIBUTE, null);
         Object token = connection.attribute(TOKEN_ATTRIBUTE);
         if (token == null) {
             return;
@@ -108,8 +154,8 @@ public final class CommandDispatcher implements RequestProcessor {
         }
     }
 
-    private boolean hasValidSession(String token) {
-        return token != null && !token.isBlank() && sessions.isValid(token);
+    private static Response authRequired(long id) {
+        return Response.error(id, ErrorCode.AUTH_REQUIRED, "Autentificați-vă mai întâi");
     }
 
     private static Response toError(long id, Operation op, Exception e) {
