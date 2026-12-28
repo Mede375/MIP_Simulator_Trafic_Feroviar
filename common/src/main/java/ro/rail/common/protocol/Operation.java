@@ -13,6 +13,7 @@ public enum Operation {
 
     LIST_TRAINS,
     GET_TRAIN,
+    GET_ROUTE,
     CREATE_TRAIN,
     UPDATE_TRAIN,
     DELETE_TRAIN,

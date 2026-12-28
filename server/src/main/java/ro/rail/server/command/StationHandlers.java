@@ -12,8 +12,9 @@ import ro.rail.server.service.NetworkService;
  * {@code CREATE_STATION}, {@code UPDATE_STATION}, {@code DELETE_STATION} (permisiunea {@code EDIT_NETWORK}).
  * Permisiunile le verifică dispecerul; validările și tranzacțiile sunt în {@link NetworkService}.
  *
- * <p>O gară în JSON: {@code {"id":"BRV","name":"Brașov","platforms":4}}, unde {@code platforms} este numărul
- * de linii, adică capacitatea gării.
+ * <p>O gară în JSON: {@code {"id":"BRV","name":"Brașov","platforms":4,"capacity":4}}, unde {@code platforms}
+ * este numărul de linii, adică capacitatea gării; aceeași valoare apare și ca {@code capacity}, pentru
+ * clienții care caută capacitatea explicit.
  */
 public final class StationHandlers {
 
@@ -64,6 +65,7 @@ public final class StationHandlers {
         o.addProperty("id", station.id());
         o.addProperty("name", station.name());
         o.addProperty("platforms", station.platforms());
+        o.addProperty("capacity", station.platforms());
         return o;
     }
 }

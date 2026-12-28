@@ -115,7 +115,7 @@ class AuthorizationServiceTest {
 
         assertEquals(EnumSet.of(Operation.LOGIN, Operation.LOGOUT,
                 Operation.LIST_STATIONS, Operation.GET_STATION, Operation.LIST_TRAINS, Operation.GET_TRAIN,
-                Operation.GET_SCHEDULE, Operation.LIST_CONFLICTS, Operation.GET_OCCUPANCY,
+                Operation.GET_ROUTE, Operation.GET_SCHEDULE, Operation.LIST_CONFLICTS, Operation.GET_OCCUPANCY,
                 Operation.GENERATE_REPORT), allowed);
     }
 

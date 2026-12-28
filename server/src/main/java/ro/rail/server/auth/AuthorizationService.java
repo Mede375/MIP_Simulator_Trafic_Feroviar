@@ -91,7 +91,7 @@ public final class AuthorizationService {
     private static Permission permissionFor(Operation operation) {
         return switch (operation) {
             case LOGIN, LOGOUT -> null;
-            case LIST_STATIONS, GET_STATION, LIST_TRAINS, GET_TRAIN,
+            case LIST_STATIONS, GET_STATION, LIST_TRAINS, GET_TRAIN, GET_ROUTE,
                  GET_SCHEDULE, LIST_CONFLICTS, GET_OCCUPANCY -> Permission.VIEW_NETWORK;
             case CREATE_STATION, UPDATE_STATION, DELETE_STATION,
                  CREATE_TRAIN, UPDATE_TRAIN, DELETE_TRAIN, ADVANCE_DAY -> Permission.EDIT_NETWORK;

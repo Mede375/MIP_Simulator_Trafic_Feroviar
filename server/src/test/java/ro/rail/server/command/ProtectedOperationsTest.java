@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
@@ -41,7 +40,7 @@ import ro.rail.server.net.RailServer;
 class ProtectedOperationsTest {
 
     private static final Set<Operation> VIEW = EnumSet.of(
-            Operation.LIST_STATIONS, Operation.GET_STATION, Operation.LIST_TRAINS, Operation.GET_TRAIN,
+            Operation.LIST_STATIONS, Operation.GET_STATION, Operation.LIST_TRAINS, Operation.GET_TRAIN, Operation.GET_ROUTE,
             Operation.GET_SCHEDULE, Operation.LIST_CONFLICTS, Operation.GET_OCCUPANCY);
     private static final Set<Operation> EDIT = EnumSet.of(
             Operation.CREATE_STATION, Operation.UPDATE_STATION, Operation.DELETE_STATION,
@@ -187,7 +186,7 @@ class ProtectedOperationsTest {
                         + "\"password\":\"Viewer#1\"}}\n");
                 out.flush();
                 String loginLine = in.readLine();
-                String token = JsonParser.parseString(loginLine).getAsJsonObject()
+                String token = com.google.gson.JsonParser.parseString(loginLine).getAsJsonObject()
                         .getAsJsonObject("data").get("token").getAsString();
 
                 String[] forbidden = {"CREATE_STATION", "DELETE_TRAIN", "ADVANCE_DAY", "CREATE_USER",
@@ -196,7 +195,7 @@ class ProtectedOperationsTest {
                 for (String op : forbidden) {
                     out.write("{\"id\":" + id + ",\"op\":\"" + op + "\",\"token\":\"" + token + "\",\"params\":{}}\n");
                     out.flush();
-                    JsonObject reply = JsonParser.parseString(in.readLine()).getAsJsonObject();
+                    JsonObject reply = com.google.gson.JsonParser.parseString(in.readLine()).getAsJsonObject();
                     assertEquals("ERROR", reply.get("status").getAsString(), op);
                     assertEquals("FORBIDDEN", reply.get("code").getAsString(), op);
                     assertEquals(id, reply.get("id").getAsInt(), op);
@@ -206,7 +205,7 @@ class ProtectedOperationsTest {
 
                 out.write("{\"id\":" + id + ",\"op\":\"LIST_STATIONS\",\"token\":\"" + token + "\"}\n");
                 out.flush();
-                JsonObject ok = JsonParser.parseString(in.readLine()).getAsJsonObject();
+                JsonObject ok = com.google.gson.JsonParser.parseString(in.readLine()).getAsJsonObject();
                 assertEquals("OK", ok.get("status").getAsString());
                 assertEquals(1, handlerRuns.get());
             }
