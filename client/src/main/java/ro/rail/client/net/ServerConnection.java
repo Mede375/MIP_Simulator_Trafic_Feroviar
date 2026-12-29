@@ -1,12 +1,14 @@
 package ro.rail.client.net;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.util.HashSet;
 import java.util.Objects;
-
+import java.util.Set;
 import ro.rail.common.protocol.ErrorCode;
 import ro.rail.common.protocol.MessageIO;
 import ro.rail.common.protocol.Operation;
@@ -40,6 +42,7 @@ public final class ServerConnection implements AutoCloseable {
     private String token;
     private String username;
     private String role;
+    private Set<String> permissions = Set.of();
     private volatile boolean open = true;
 
     private ServerConnection(String host, int port, Socket socket) throws IOException {
@@ -100,6 +103,15 @@ public final class ServerConnection implements AutoCloseable {
         return role;
     }
 
+    /** Permisiunile primite de la server la autentificare (doar pentru a arăta meniul potrivit; serverul le verifică oricum). */
+    public synchronized Set<String> permissions() {
+        return permissions;
+    }
+
+    public synchronized boolean hasPermission(String permission) {
+        return permissions.contains(permission);
+    }
+
     /**
      * Trimite o cerere și așteaptă răspunsul. Un răspuns de eroare al serverului (de exemplu {@code VALIDATION})
      * nu este excepție: se întoarce ca {@link Response} cu {@code isOk() == false}.
@@ -148,6 +160,7 @@ public final class ServerConnection implements AutoCloseable {
                 token = response.data().get("token").getAsString();
                 username = text(response.data(), "username");
                 role = text(response.data(), "role");
+                permissions = readPermissions(response.data());
             } else if (operation == Operation.LOGOUT) {
                 forgetSession();
             }
@@ -160,6 +173,16 @@ public final class ServerConnection implements AutoCloseable {
         token = null;
         username = null;
         role = null;
+        permissions = Set.of();
+    }
+
+    private static Set<String> readPermissions(JsonObject data) {
+        Set<String> result = new HashSet<>();
+        JsonElement e = data.get("permissions");
+        if (e != null && e.isJsonArray()) {
+            e.getAsJsonArray().forEach(p -> result.add(p.getAsString()));
+        }
+        return Set.copyOf(result);
     }
 
     private static String text(JsonObject o, String key) {

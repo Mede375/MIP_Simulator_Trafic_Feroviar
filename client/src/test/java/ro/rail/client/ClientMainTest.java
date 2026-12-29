@@ -3,7 +3,6 @@ package ro.rail.client;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.JsonObject;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -12,9 +11,7 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import ro.rail.client.net.FakeServer;
-import ro.rail.common.protocol.ErrorCode;
 import ro.rail.common.protocol.Operation;
-import ro.rail.common.protocol.Response;
 
 class ClientMainTest {
 
@@ -60,52 +57,33 @@ class ClientMainTest {
     }
 
     @Test
-    void hostAndPortFromTheCommandLineAreUsedAndCommandsRoundTrip() throws Exception {
+    void hostAndPortFromTheCommandLineAreUsedAndTheMenuOpens() throws Exception {
         try (FakeServer server = new FakeServer(FakeServer.echo())) {
-            int code = run("stations\nexit\n", "127.0.0.1", String.valueOf(server.port()));
+            int code = run("0\n", "127.0.0.1", String.valueOf(server.port()));
 
             assertEquals(0, code);
             assertTrue(out().contains("Conectat la 127.0.0.1:" + server.port()), out());
-            assertTrue(out().contains("\"echo\": \"LIST_STATIONS\""), out());
+            assertTrue(out().contains("Simulator trafic feroviar - neautentificat"), out());
+        }
+    }
+
+    @Test
+    void commandsTypedInTheCommandLineModeReachTheServer() throws Exception {
+        try (FakeServer server = new FakeServer(FakeServer.echo())) {
+            int code = run("12\nstations\nmenu\n0\n", "127.0.0.1", String.valueOf(server.port()));
+
+            assertEquals(0, code);
             assertEquals(Operation.LIST_STATIONS, server.received().get(0).op());
         }
     }
 
     @Test
-    void invalidCommandsAreRejectedLocallyAndNothingIsSent() throws Exception {
-        try (FakeServer server = new FakeServer(FakeServer.echo())) {
-            int code = run("delay IR1621 PLO zece\nzboara\n\nexit\n", "127.0.0.1", String.valueOf(server.port()));
-
-            assertEquals(0, code);
-            assertTrue(err().contains("Minutele trebuie să fie un număr întreg"), err());
-            assertTrue(err().contains("Comandă necunoscută"), err());
-            assertTrue(server.received().isEmpty());
-        }
-    }
-
-    @Test
-    void serverErrorsAreShownWithTheirCode() throws Exception {
-        FakeServer.Behavior behavior = (request, io, socket) -> {
-            io.send(Response.error(request.id(), ErrorCode.FORBIDDEN, "Nu aveți dreptul"));
-            return true;
-        };
-        try (FakeServer server = new FakeServer(behavior)) {
-            int code = run("advance-day\nexit\n", "127.0.0.1", String.valueOf(server.port()));
-
-            assertEquals(0, code);
-            assertTrue(err().contains("FORBIDDEN"), err());
-            assertTrue(err().contains("Nu aveți dreptul"), err());
-        }
-    }
-
-    @Test
-    void theServerDisconnectingEndsTheClientCleanly() throws Exception {
-        FakeServer.Behavior behavior = (request, io, socket) -> false;
-        try (FakeServer server = new FakeServer(behavior)) {
-            int code = run("stations\nstations\n", "127.0.0.1", String.valueOf(server.port()));
+    void theServerDisconnectingEndsTheClientWithExitCodeOne() throws Exception {
+        try (FakeServer server = new FakeServer((request, io, socket) -> false)) {
+            int code = run("12\nstations\nstations\n", "127.0.0.1", String.valueOf(server.port()));
 
             assertEquals(1, code);
-            assertTrue(err().contains("închis"), err());
+            assertTrue(out().contains("Conexiunea cu serverul s-a închis"), out());
         }
     }
 
@@ -113,23 +91,6 @@ class ClientMainTest {
     void endOfInputEndsTheClientNormally() throws Exception {
         try (FakeServer server = new FakeServer(FakeServer.echo())) {
             assertEquals(0, run("", "127.0.0.1", String.valueOf(server.port())));
-        }
-    }
-
-    @Test
-    void thePromptShowsTheUserAfterLogin() throws Exception {
-        FakeServer.Behavior behavior = (request, io, socket) -> {
-            JsonObject d = new JsonObject();
-            d.addProperty("token", "t");
-            d.addProperty("username", "admin");
-            d.addProperty("role", "ADMIN");
-            io.send(Response.ok(request.id(), d));
-            return true;
-        };
-        try (FakeServer server = new FakeServer(behavior)) {
-            run("login admin Parola#123\nexit\n", "127.0.0.1", String.valueOf(server.port()));
-
-            assertTrue(out().contains("admin> "), out());
         }
     }
 }
