@@ -29,6 +29,11 @@ import ro.rail.server.importer.ImportResult;
 import ro.rail.server.importer.ImportService;
 import ro.rail.server.importer.JsonImportReader;
 import ro.rail.server.net.RailServer;
+import ro.rail.server.report.DatabaseReportSource;
+import ro.rail.server.report.MarkdownReportGenerator;
+import ro.rail.server.report.PdfReportGenerator;
+import ro.rail.server.report.ReportDataService;
+import ro.rail.server.report.ReportService;
 import ro.rail.server.service.ConflictResolver;
 import ro.rail.server.service.DailyRunService;
 import ro.rail.server.service.DatabaseConflictSource;
@@ -122,9 +127,14 @@ public final class ServerApp implements AutoCloseable {
         NetworkService network = new NetworkService(db, stationDao, trainDao, runDao, dailyRuns,
                 simulation::refreshAfterChange);
 
+        // rapoartele se scriu în reports/, lângă fișierul bazei de date
+        Path reportsDir = config.dbFile().toAbsolutePath().getParent().resolve("reports");
+        ReportService reports = new ReportService(new ReportDataService(new DatabaseReportSource(db, dailyRuns)),
+                List.of(new MarkdownReportGenerator(), new PdfReportGenerator()), reportsDir, clock);
+
         CommandDispatcher dispatcher = new CommandDispatcher(sessions, authz);
         ServerWiring.registerAll(dispatcher, auth, authz, userService, network, simulation,
-                new DatabaseConflictSource(db));
+                new DatabaseConflictSource(db), reports);
         List<Operation> missing = dispatcher.unregisteredOperations();
         if (!missing.isEmpty()) {
             LOG.warning("Operații încă fără handler (vor răspunde cu eroare): " + missing);
