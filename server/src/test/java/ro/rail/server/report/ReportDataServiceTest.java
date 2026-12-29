@@ -114,4 +114,22 @@ class ReportDataServiceTest {
     void invertedWindowsAreRefused() {
         assertThrows(IllegalArgumentException.class, () -> new ReportInput(TODAY, YESTERDAY, List.of()));
     }
+
+    @Test
+    void theLastDayKeepsItsFullRunsForTheSchedule() {
+        ReportData data = new ReportDataService(twoDays()).build(ReportPeriod.WEEK);
+
+        assertEquals(List.of("T1", "T2"), data.lastDayRuns().stream().map(r -> r.train().id()).toList());
+        assertTrue(data.lastDayRuns().stream().allMatch(r -> r.date().equals(TODAY)));
+    }
+
+    @Test
+    void ifTheLastDayHasNoRunsTheScheduleIsEmpty() {
+        ReportSource onlyYesterday = period -> new ReportInput(period.firstDay(TODAY), TODAY, List.of(
+                new DayRecords(YESTERDAY, List.of(ReportFixtures.run("T1", YESTERDAY, 0)), List.of())));
+
+        ReportData data = new ReportDataService(onlyYesterday).build(ReportPeriod.WEEK);
+
+        assertTrue(data.lastDayRuns().isEmpty());
+    }
 }

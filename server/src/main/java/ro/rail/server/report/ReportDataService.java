@@ -31,10 +31,14 @@ public final class ReportDataService {
         List<TrainRun> allRuns = new ArrayList<>();
         List<Conflict> allConflicts = new ArrayList<>();
         List<TrainDelay> delayed = new ArrayList<>();
+        List<TrainRun> lastDayRuns = List.of();
         for (DayRecords day : input.days()) {
             days.add(new DayStats(day.date(), PunctualityStats.of(day.runs(), day.conflicts().size())));
             allRuns.addAll(day.runs());
             allConflicts.addAll(day.conflicts());
+            if (day.date().equals(input.to())) {
+                lastDayRuns = day.runs();
+            }
             for (TrainRun run : day.runs()) {
                 int delay = PunctualityStats.destinationDelay(run);
                 if (delay > 0) {
@@ -47,7 +51,8 @@ public final class ReportDataService {
                 .thenComparing(TrainDelay::trainId));
 
         PunctualityStats overall = PunctualityStats.of(allRuns, allConflicts.size());
-        return new ReportData(period, input.from(), input.to(), overall, days, delayed, allConflicts);
+        return new ReportData(period, input.from(), input.to(), overall, days, delayed, allConflicts,
+                lastDayRuns);
     }
 
     private static TrainDelay delayOf(TrainRun run, int delay) {
