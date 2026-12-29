@@ -97,34 +97,57 @@ public final class DatabaseRunStore implements RunStore {
     public void applyChange(DelayChange change) {
         Objects.requireNonNull(change, "change");
         database.inTransaction(() -> {
-            Map<String, Long> runIds = new HashMap<>();
-            for (TrainRun run : change.changedRuns()) {
-                long runId = runDao.findRunId(run.train().id(), run.date())
-                        .orElseThrow(() -> new DatabaseException("Circulația trenului " + run.train().id()
-                                + " din " + run.date() + " lipsește din baza de date"));
-                if (!runDao.updateStops(runId, run)) {
-                    throw new DatabaseException("Opririle circulației " + runId + " nu au putut fi actualizate");
-                }
-                runIds.put(run.train().id(), runId);
-            }
-
+            Map<String, Long> runIds = writeRuns(change.changedRuns());
             String now = Instant.now().toString();
             DelayEvent manual = change.manualEvent();
             delayEventDao.insert(manual, runIdOf(runIds, manual.trainId()), change.userId(), null, now);
-
-            for (Conflict conflict : change.conflicts()) {
-                long runId = runIdOf(runIds, conflict.trainId());
-                Integer capacity = change.capacities().get(conflict.stationId());
-                if (capacity == null) {
-                    throw new DatabaseException("Gara " + conflict.stationId() + " nu are capacitate cunoscută");
-                }
-                long conflictId = conflictDao.insert(conflict, runId, capacity, now);
-                DelayEvent fromConflict = new DelayEvent(conflict.trainId(), conflict.date(), conflict.seq(),
-                        conflict.stationId(), conflict.extraDelayMinutes(), DelayType.CONFLICT);
-                delayEventDao.insert(fromConflict, runId, null, conflictId, now);
-            }
+            writeConflicts(runIds, change.conflicts(), change.capacities(), now);
             return null;
         });
+    }
+
+    @Override
+    public void applyConflicts(List<TrainRun> changedRuns, List<Conflict> conflicts,
+                               Map<String, Integer> capacities) {
+        Objects.requireNonNull(changedRuns, "changedRuns");
+        Objects.requireNonNull(conflicts, "conflicts");
+        Objects.requireNonNull(capacities, "capacities");
+        database.inTransaction(() -> {
+            Map<String, Long> runIds = writeRuns(changedRuns);
+            writeConflicts(runIds, conflicts, capacities, Instant.now().toString());
+            return null;
+        });
+    }
+
+    /** Actualizează {@code run_stop} pentru fiecare circulație; întoarce id-ul de circulație pe id de tren. */
+    private Map<String, Long> writeRuns(List<TrainRun> changedRuns) {
+        Map<String, Long> runIds = new HashMap<>();
+        for (TrainRun run : changedRuns) {
+            long runId = runDao.findRunId(run.train().id(), run.date())
+                    .orElseThrow(() -> new DatabaseException("Circulația trenului " + run.train().id()
+                            + " din " + run.date() + " lipsește din baza de date"));
+            if (!runDao.updateStops(runId, run)) {
+                throw new DatabaseException("Opririle circulației " + runId + " nu au putut fi actualizate");
+            }
+            runIds.put(run.train().id(), runId);
+        }
+        return runIds;
+    }
+
+    /** Scrie fiecare conflict și întârzierea lui de tip CONFLICT (legată de conflict, fără utilizator). */
+    private void writeConflicts(Map<String, Long> runIds, List<Conflict> conflicts,
+                                Map<String, Integer> capacities, String now) {
+        for (Conflict conflict : conflicts) {
+            long runId = runIdOf(runIds, conflict.trainId());
+            Integer capacity = capacities.get(conflict.stationId());
+            if (capacity == null) {
+                throw new DatabaseException("Gara " + conflict.stationId() + " nu are capacitate cunoscută");
+            }
+            long conflictId = conflictDao.insert(conflict, runId, capacity, now);
+            DelayEvent fromConflict = new DelayEvent(conflict.trainId(), conflict.date(), conflict.seq(),
+                    conflict.stationId(), conflict.extraDelayMinutes(), DelayType.CONFLICT);
+            delayEventDao.insert(fromConflict, runId, null, conflictId, now);
+        }
     }
 
     private static long runIdOf(Map<String, Long> runIds, String trainId) {

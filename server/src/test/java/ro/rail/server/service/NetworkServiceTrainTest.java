@@ -140,11 +140,7 @@ class NetworkServiceTrainTest {
     @Test
     void changingTheRouteRebuildsTodaysRunFromTheNewTimetable() {
         Train before = network.createTrain("IR1621", "InterRegio", route("BRV", "PLO", "BUC"));
-        long oldRunId = runDao.findRunId("IR1621", TODAY).orElseThrow();
-        // o întârziere acumulată pe orarul vechi
-        TrainRun delayed = new DelayPropagator().propagate(runDao.findById(oldRunId).orElseThrow(), 1, 20);
-        runDao.updateStops(oldRunId, delayed);
-        assertEquals(20, runDao.findById(oldRunId).orElseThrow().stops().get(2).delayMinutes());
+        assertEquals(3, runDao.findByTrainAndDate("IR1621", TODAY).orElseThrow().stops().size());
 
         Train after = network.updateTrain("IR1621", null, route("BRV", "CLJ"));
 

@@ -1,6 +1,8 @@
 package ro.rail.server.service;
 
+import java.util.List;
 import java.util.Map;
+import ro.rail.common.model.Conflict;
 import ro.rail.common.model.DelayEvent;
 import ro.rail.common.model.TrainRun;
 
@@ -51,6 +53,19 @@ public interface RunStore {
      * @throws ro.rail.server.db.DatabaseException la eroare SQL (după rollback)
      */
     default void applyChange(DelayChange change) {
+        throw new UnsupportedOperationException("Această sursă nu poate scrie conflicte");
+    }
+
+    /**
+     * Scrie, într-o singură tranzacție, rezultatul unei verificări de conflicte făcute fără o întârziere
+     * manuală (de pildă după ce s-a schimbat rețeaua): opririle efective ale circulațiilor modificate,
+     * conflictele ({@code conflict}) și întârzierile din conflicte ({@code delay_event} de tip CONFLICT, fără
+     * utilizator). La orice eroare nu rămâne nimic scris.
+     *
+     * @throws ro.rail.server.db.DatabaseException la eroare SQL (după rollback)
+     */
+    default void applyConflicts(List<TrainRun> changedRuns, List<Conflict> conflicts,
+                                Map<String, Integer> capacities) {
         throw new UnsupportedOperationException("Această sursă nu poate scrie conflicte");
     }
 }

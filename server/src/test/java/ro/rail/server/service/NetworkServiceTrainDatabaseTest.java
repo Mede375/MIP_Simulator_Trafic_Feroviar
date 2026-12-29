@@ -102,10 +102,9 @@ class NetworkServiceTrainDatabaseTest {
     }
 
     @Test
-    void changingTheRouteRebuildsTodaysRunAndDropsItsDelays() {
+    void changingTheRouteRebuildsTodaysRunFromTheNewTimetable() {
         network.createTrain("IR1621", null, route("BRV", "PLO", "BUC"));
-        simulation.addDelay("IR1621", "BRV", 20, userId);
-        assertEquals(20, simulation.run("IR1621").orElseThrow().stops().get(2).delayMinutes());
+        assertEquals(0, simulation.run("IR1621").orElseThrow().stops().get(2).delayMinutes());
 
         network.updateTrain("IR1621", null, route("BRV", "CLJ"));
 
@@ -130,10 +129,9 @@ class NetworkServiceTrainDatabaseTest {
     }
 
     @Test
-    void deletingATrainRemovesItsRunsAndItsDelayHistory() {
+    void deletingATrainRemovesItsRunsAndFreesItsStations() {
         network.createTrain("IR1621", null, route("BRV", "PLO", "BUC"));
         network.createTrain("R2000", null, route("BRV", "CLJ"));
-        simulation.addDelay("IR1621", "PLO", 10, userId);
 
         network.deleteTrain("IR1621");
 

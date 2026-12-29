@@ -8,6 +8,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import ro.rail.common.model.Conflict;
+import ro.rail.common.model.DayOverflowException;
 import ro.rail.common.model.DayTime;
 import ro.rail.common.model.DelayEvent;
 import ro.rail.common.model.DelayType;
@@ -35,6 +39,8 @@ import ro.rail.server.command.CommandException;
  * manuală se rezolvă și conflictele de capacitate din gări, iar efectele lor se scriu în aceeași tranzacție.
  */
 public final class SimulationService {
+
+    private static final Logger LOG = Logger.getLogger(SimulationService.class.getName());
 
     private final RunStore store;
     private final SimulationClock clock;
@@ -69,6 +75,52 @@ public final class SimulationService {
         lock.writeLock().lock();
         try {
             state = store.loadCurrentDay();
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Apelată după ce s-a schimbat rețeaua (tren nou, traseu schimbat, tren șters, capacitate modificată):
+     * reîncarcă ziua din baza de date și rulează din nou verificarea conflictelor pe toată ziua. Conflictele
+     * găsite se scriu atomic (cu întârzierile lor), iar starea din memorie primește circulațiile rezolvate.
+     *
+     * <p>Fără {@link ConflictResolver} doar reîncarcă. Dacă rezolvarea ar depăși 23:59, modificarea rețelei
+     * rămâne (e deja salvată), starea din memorie rămâne cea din baza de date, iar situația se loghează.
+     *
+     * @return conflictele nou găsite (listă goală dacă ziua e fără conflicte)
+     * @throws IllegalStateException               dacă baza nu are o zi curentă
+     * @throws ro.rail.server.db.DatabaseException la eroare SQL; memoria rămâne la starea din baza de date
+     */
+    public List<Conflict> refreshAfterChange() {
+        lock.writeLock().lock();
+        try {
+            DaySnapshot loaded = store.loadCurrentDay();
+            state = loaded;
+            if (resolver == null) {
+                return List.of();
+            }
+            Map<String, Integer> capacities = store.stationCapacities();
+            ConflictResolver.Resolution resolution;
+            try {
+                resolution = resolver.resolve(loaded.runs(), capacities);
+            } catch (DayOverflowException e) {
+                LOG.log(Level.WARNING, "Verificarea conflictelor după schimbarea rețelei a depășit ziua: {0}",
+                        e.getMessage());
+                return List.of();
+            }
+            if (resolution.conflicts().isEmpty()) {
+                return List.of();
+            }
+            List<TrainRun> changed = new ArrayList<>();
+            for (int i = 0; i < resolution.runs().size(); i++) {
+                if (!resolution.runs().get(i).equals(loaded.runs().get(i))) {
+                    changed.add(resolution.runs().get(i));
+                }
+            }
+            store.applyConflicts(changed, resolution.conflicts(), capacities);
+            state = new DaySnapshot(loaded.date(), resolution.runs());
+            return resolution.conflicts();
         } finally {
             lock.writeLock().unlock();
         }

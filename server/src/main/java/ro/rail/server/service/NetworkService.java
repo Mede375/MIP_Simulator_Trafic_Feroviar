@@ -9,9 +9,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import ro.rail.common.model.RouteStop;
+import ro.rail.common.model.RunStop;
 import ro.rail.common.model.Station;
 import ro.rail.common.model.Train;
 import ro.rail.common.model.TrainRun;
+import ro.rail.common.protocol.ErrorCode;
 import ro.rail.server.auth.AuthService;
 import ro.rail.server.command.CommandException;
 import ro.rail.server.dao.StationDao;
@@ -30,9 +32,16 @@ import ro.rail.server.db.Database;
  *
  * <p>Trenurile: traseul se validează (ordine, ore, gări existente, fără gară repetată). Când serviciul are
  * acces la circulațiile zilnice, o schimbare de traseu reface circulația zilei curente din noul orar
- * (întârzierile ei se pierd, fiindcă orarul pe care s-au acumulat nu mai există), iar un tren nou primește
- * circulația zilei. Ștergerea unui tren șterge, prin CASCADE, și circulațiile lui. După commit se apelează
- * {@code afterChange}, prin care simularea își reîncarcă ziua din baza de date.
+ * (schimbarea e permisă doar dacă trenul nu are întârzieri, fiindcă orarul pe care s-ar fi acumulat nu mai
+ * există), iar un tren nou primește
+ * circulația zilei. Ștergerea unui tren șterge, prin CASCADE, și circulațiile lui.
+ *
+ * <p>Protecția simulării: un tren cu întârzieri active în ziua curentă nu își poate schimba traseul și nu poate
+ * fi șters, iar o gară cu întârzieri active nu își poate schimba numărul de linii; toate întorc
+ * {@code SIMULATION_ACTIVE} și nu schimbă nimic. Redenumirea unui tren sau a unei gări e permisă oricând.
+ *
+ * <p>După commit se apelează {@code afterChange}, prin care simularea își reîncarcă ziua din baza de date și
+ * rulează din nou verificarea conflictelor (vezi {@link SimulationService#refreshAfterChange()}).
  */
 public final class NetworkService {
 
@@ -101,22 +110,32 @@ public final class NetworkService {
      * rămân neschimbate.
      *
      * @throws CommandException         NOT_FOUND dacă gara nu există; VALIDATION dacă nu se modifică nimic sau
-     *                                  numele e luat de altă gară
+     *                                  numele e luat de altă gară; SIMULATION_ACTIVE dacă se schimbă numărul de
+     *                                  linii cât timp un tren are întârzieri active în gară
      * @throws IllegalArgumentException dacă numele e gol sau {@code platforms < 1}
      */
     public Station updateStation(String id, String name, Integer platforms) {
         if (name == null && platforms == null) {
             throw CommandException.validation("Nu s-a cerut nicio modificare: dați numele și/sau numărul de linii");
         }
-        return transactor.inTransaction(() -> {
+        boolean[] capacityChanged = new boolean[1];
+        Station updated = transactor.inTransaction(() -> {
             Station current = requireStation(id);
-            Station updated = new Station(current.id(),
+            Station next = new Station(current.id(),
                     name == null ? current.name() : name,
                     platforms == null ? current.platforms() : platforms);
-            requireNameFree(updated.name(), updated.id());
-            stations.update(updated);
-            return updated;
+            requireNameFree(next.name(), next.id());
+            capacityChanged[0] = next.platforms() != current.platforms();
+            if (capacityChanged[0]) {
+                requireNoActiveDelaysAt(current);
+            }
+            stations.update(next);
+            return next;
         });
+        if (capacityChanged[0]) {
+            afterChange.run(); // noua capacitate poate crea sau desface conflicte
+        }
+        return updated;
     }
 
     /**
@@ -176,10 +195,12 @@ public final class NetworkService {
 
     /**
      * Modifică numele și/sau traseul unui tren; câmpurile {@code null} rămân neschimbate. Dacă traseul se
-     * schimbă, circulația zilei curente se recreează din noul orar, fără întârzieri.
+     * schimbă (permis doar fără întârzieri active), circulația zilei curente se recreează din noul orar.
      *
      * @throws CommandException         NOT_FOUND dacă trenul nu există; VALIDATION dacă nu se cere nicio schimbare
-     *                                  sau traseul are gări inexistente / repetate
+     *                                  sau traseul are gări inexistente / repetate; SIMULATION_ACTIVE dacă se
+     *                                  schimbă traseul unui tren care are întârzieri active în ziua curentă
+     *                                  (redenumirea e permisă oricând)
      * @throws IllegalArgumentException dacă traseul nu e valid sau numele e doar spații
      */
     public Train updateTrain(String id, String name, List<RouteStop> route) {
@@ -191,6 +212,9 @@ public final class NetworkService {
             Train next = new Train(current.id(), name == null ? current.name() : name,
                     route == null ? current.stops() : route);
             requireRouteStations(next);
+            if (!next.stops().equals(current.stops())) {
+                requireNoActiveDelays(current); // înainte de orice scriere
+            }
             trains.update(next);
             if (!next.stops().equals(current.stops())) {
                 resetCurrentRun(next);
@@ -204,15 +228,49 @@ public final class NetworkService {
     /**
      * Șterge un tren împreună cu traseul și circulațiile lui (inclusiv istoricul de întârzieri și conflicte).
      *
-     * @throws CommandException NOT_FOUND dacă trenul nu există
+     * @throws CommandException NOT_FOUND dacă trenul nu există; SIMULATION_ACTIVE dacă trenul are întârzieri
+     *                          active în ziua curentă
      */
     public void deleteTrain(String id) {
         transactor.inTransaction(() -> {
             Train train = requireTrain(id);
+            requireNoActiveDelays(train);
             trains.delete(train.id());
             return null;
         });
         afterChange.run();
+    }
+
+    /**
+     * Un tren are întârzieri active dacă circulația lui din ziua curentă are cel puțin o oprire cu întârziere
+     * (manuală sau venită dintr-un conflict). Citirea e în aceeași tranzacție cu modificarea, deci o
+     * întârziere introdusă între verificare și scriere nu se poate pierde.
+     */
+    private void requireNoActiveDelays(Train train) {
+        currentRunDate().flatMap(date -> runs.findByTrainAndDate(train.id(), date)).ifPresent(run -> {
+            int max = run.stops().stream().mapToInt(RunStop::delayMinutes).max().orElse(0);
+            if (max > 0) {
+                throw new CommandException(ErrorCode.SIMULATION_ACTIVE, "Trenul " + train.id()
+                        + " are întârzieri active în ziua curentă (până la " + max + " min); traseul nu poate fi "
+                        + "modificat și trenul nu poate fi șters cât timp simularea este activă");
+            }
+        });
+    }
+
+    /** O gară are întârzieri active dacă un tren din ziua curentă are întârziere la oprirea din ea. */
+    private void requireNoActiveDelaysAt(Station station) {
+        currentRunDate().ifPresent(date -> {
+            List<String> delayed = runs.findByDate(date).stream()
+                    .filter(run -> run.stops().stream()
+                            .anyMatch(s -> s.stationId().equals(station.id()) && s.delayMinutes() > 0))
+                    .map(run -> run.train().id())
+                    .toList();
+            if (!delayed.isEmpty()) {
+                throw new CommandException(ErrorCode.SIMULATION_ACTIVE, "Gara " + station.id()
+                        + " are întârzieri active în ziua curentă (trenurile " + String.join(", ", delayed)
+                        + "); numărul de linii nu poate fi schimbat cât timp simularea este activă");
+            }
+        });
     }
 
     private void resetCurrentRun(Train train) {
